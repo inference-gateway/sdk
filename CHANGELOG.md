@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.49.0](https://github.com/inference-gateway/sdk/compare/v1.48.0...v1.49.0) (2026-12-05)
+
+### ✨ Features
+
+* sync generated types with schemas v1.15.1 ([#286](https://github.com/inference-gateway/sdk/issues/286)) ([647af30](https://github.com/inference-gateway/sdk/commit/647af302c089926b9ef30f62ba2cfd5c9ba0041b))
+* sync schemas v1.16.0 and add createtranscription ([#287](https://github.com/inference-gateway/sdk/issues/287)) ([4e3dddc](https://github.com/inference-gateway/sdk/commit/4e3dddc7aa6de9772a0df776509874e091b7341b))
+
+### 👷 CI
+
+* **deps:** bump the github-actions group with 2 updates ([#284](https://github.com/inference-gateway/sdk/issues/284)) ([af66c82](https://github.com/inference-gateway/sdk/commit/af66c82c8d80c12ade6713dff468b8c1f8b552c6))
+* **deps:** bump the gomod group across 3 directories with 1 update ([#285](https://github.com/inference-gateway/sdk/issues/285)) ([fadbefa](https://github.com/inference-gateway/sdk/commit/fadbefa2edba7dd01fa82623801dc214409f861b))
+
 ## [1.48.0](https://github.com/inference-gateway/sdk/compare/v1.47.1...v1.48.0) (2026-11-17)
 
 ### ✨ Features
