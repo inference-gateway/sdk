@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.50.0](https://github.com/inference-gateway/sdk/compare/v1.49.0...v1.50.0) (2026-12-05)
+
+### ✨ Features
+
+* sync schemas v1.17.0 and filter models by modality ([#288](https://github.com/inference-gateway/sdk/issues/288)) ([d7d9510](https://github.com/inference-gateway/sdk/commit/d7d95107a3818fdb18e71ab3c8f1aaeeaca7778d))
+
 ## [1.49.0](https://github.com/inference-gateway/sdk/compare/v1.48.0...v1.49.0) (2026-12-05)
 
 ### ✨ Features
