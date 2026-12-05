@@ -42,6 +42,7 @@ type Client interface {
 	CreateDecision(ctx context.Context, provider Provider, request CreateDecisionRequest) (*Decision, error)
 	CreateImageEdit(ctx context.Context, provider Provider, request CreateImageEditMultipartBody) (*ImagesResponse, error)
 	CreateSpeech(ctx context.Context, provider Provider, request CreateSpeechRequest) ([]byte, error)
+	CreateTranscription(ctx context.Context, provider Provider, request CreateTranscriptionRequest) (*CreateTranscriptionResponseVerboseJSON, error)
 	CreateSFX(ctx context.Context, provider Provider, request CreateSFXRequest) ([]byte, error)
 	CreateMusic(ctx context.Context, provider Provider, request CreateMusicRequest) ([]byte, error)
 	CreateVideo(ctx context.Context, provider Provider, request CreateVideoRequest) (*VideoJob, error)
@@ -1183,26 +1184,35 @@ func (c *clientImpl) postMultipart(ctx context.Context, provider Provider, path 
 				return nil, err
 			}
 		}
-		for field, fieldFiles := range files {
-			for _, file := range fieldFiles {
-				data, err := file.Bytes()
-				if err != nil {
-					return nil, fmt.Errorf("failed to read %s file: %w", field, err)
-				}
-				part, err := mw.CreateFormFile(field, file.Filename())
-				if err != nil {
-					return nil, err
-				}
-				if _, err := part.Write(data); err != nil {
-					return nil, err
-				}
-			}
+		if err := writeFormFiles(mw, files); err != nil {
+			return nil, err
 		}
 		if err := mw.Close(); err != nil {
 			return nil, err
 		}
 		return c.do(ctx, http.MethodPost, c.baseURL+path, providerQuery(provider), &buf, mw.FormDataContentType(), false)
 	})
+}
+
+// writeFormFiles adds one multipart part per file, repeating the field name
+// for array fields.
+func writeFormFiles(mw *multipart.Writer, files map[string][]openapi_types.File) error {
+	for field, fieldFiles := range files {
+		for _, file := range fieldFiles {
+			data, err := file.Bytes()
+			if err != nil {
+				return fmt.Errorf("failed to read %s file: %w", field, err)
+			}
+			part, err := mw.CreateFormFile(field, file.Filename())
+			if err != nil {
+				return err
+			}
+			if _, err := part.Write(data); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // apiError returns the transport error, or an error built from a non-2xx
@@ -1275,6 +1285,66 @@ func (c *clientImpl) rawBytes(ctx context.Context, method, path string, provider
 //	_ = os.WriteFile("speech.mp3", audio, 0o644)
 func (c *clientImpl) CreateSpeech(ctx context.Context, provider Provider, request CreateSpeechRequest) ([]byte, error) {
 	return c.rawBytes(ctx, http.MethodPost, "/audio/speech", provider, request, "speech")
+}
+
+// CreateTranscription transcribes an audio file using the OpenAI-compatible
+// Audio API (`/audio/transcriptions`, multipart/form-data). Build `File` with
+// openapi_types.File.InitFromBytes. `json` and `verbose_json` responses are
+// decoded into the result, and `text`, `srt` and `vtt` land in its Text field.
+// A 503 means the local engine is still downloading - retry after the delay.
+func (c *clientImpl) CreateTranscription(ctx context.Context, provider Provider, request CreateTranscriptionRequest) (*CreateTranscriptionResponseVerboseJSON, error) {
+	files := map[string][]openapi_types.File{"file": {request.File}}
+
+	fields := map[string]string{"model": request.Model}
+	if request.Language != nil {
+		fields["language"] = *request.Language
+	}
+	if request.Prompt != nil {
+		fields["prompt"] = *request.Prompt
+	}
+	if request.ResponseFormat != nil {
+		fields["response_format"] = string(*request.ResponseFormat)
+	}
+	if request.Temperature != nil {
+		fields["temperature"] = strconv.FormatFloat(float64(*request.Temperature), 'f', -1, 32)
+	}
+
+	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		for name, value := range fields {
+			if err := mw.WriteField(name, value); err != nil {
+				return nil, err
+			}
+		}
+		if request.TimestampGranularities != nil {
+			for _, granularity := range *request.TimestampGranularities {
+				if err := mw.WriteField("timestamp_granularities", string(granularity)); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if err := writeFormFiles(mw, files); err != nil {
+			return nil, err
+		}
+		if err := mw.Close(); err != nil {
+			return nil, err
+		}
+		return c.do(ctx, http.MethodPost, c.baseURL+"/audio/transcriptions", providerQuery(provider), &buf, mw.FormDataContentType(), false)
+	})
+	if err := apiError(resp, err, "transcription"); err != nil {
+		return nil, err
+	}
+
+	if !strings.HasPrefix(resp.Header().Get("Content-Type"), "application/json") {
+		return &CreateTranscriptionResponseVerboseJSON{Text: string(resp.Body())}, nil
+	}
+
+	var result CreateTranscriptionResponseVerboseJSON
+	if err := decode(resp, &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
 }
 
 // CreateSFX generates a sound effect or ambience clip from a text prompt, or
