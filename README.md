@@ -337,6 +337,11 @@ for _, model := range withCtx.Data {
         fmt.Printf("%s context window: %d tokens\n", model.ID, model.ContextWindow.Tokens)
     }
 }
+
+// Discover what the gateway serves, e.g. the built-in models that transcribe
+// (?input_modalities=audio&output_modalities=text&provider=local)
+local, audio, text := sdk.Local, []sdk.Modality{sdk.ModalityAudio}, []sdk.Modality{sdk.ModalityText}
+transcribers, err := client.ListModelsWithParams(ctx, sdk.ListModelsParams{Provider: &local, InputModalities: &audio, OutputModalities: &text})
 ```
 
 ### MCP JSON-RPC Endpoint
