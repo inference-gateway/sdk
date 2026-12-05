@@ -643,7 +643,21 @@ audio, err := client.CreateMusic(ctx, sdk.Elevenlabs, sdk.CreateMusicRequest{
 })
 ```
 
-For complete examples, see [examples/speech/main.go](examples/speech/main.go), [examples/sfx/main.go](examples/sfx/main.go) and [examples/music/main.go](examples/music/main.go).
+#### Transcription
+
+`CreateTranscription` uploads an audio file as `multipart/form-data`. The gateway's local engine (`local/whisper-tiny`) needs no provider key. `json` and `verbose_json` responses are decoded into the result, and `text`, `srt` and `vtt` land in its `Text` field:
+
+```go
+var file openapi_types.File
+file.InitFromBytes(wavBytes, "speech.wav")
+result, err := client.CreateTranscription(ctx, "", sdk.CreateTranscriptionRequest{
+    File:  file,
+    Model: "local/whisper-tiny",
+})
+fmt.Println(result.Text)
+```
+
+For complete examples, see [examples/speech/main.go](examples/speech/main.go), [examples/transcription/main.go](examples/transcription/main.go), [examples/sfx/main.go](examples/sfx/main.go) and [examples/music/main.go](examples/music/main.go).
 
 ### Using ReasoningFormat
 
@@ -930,6 +944,7 @@ For more detailed examples and use cases, check out the [examples directory](./e
 -   **[Stream Example](./examples/stream/)** - Streaming content generation
 -   **[Stream Tools Example](./examples/stream-tools/)** - Advanced streaming with tool usage
 -   **[Tools Example](./examples/tools/)** - Function calling and tool usage
+-   **[Transcription Example](./examples/transcription/)** - Speech-to-text with `CreateTranscription`
 -   **[Video Example](./examples/video/)** - Asynchronous video generation with `CreateVideo`, `RetrieveVideo` and `DownloadVideoContent`
 -   **[Vision Example](./examples/vision/)** - Multimodal messages with image content parts
 
