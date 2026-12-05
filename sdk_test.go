@@ -285,6 +285,42 @@ func TestListModelsWithoutIncludeOmitsParam(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+func TestListModelsWithParamsQuery(t *testing.T) {
+	local := Local
+	audio := []Modality{ModalityAudio}
+	audioImage := []Modality{ModalityAudio, ModalityImage}
+	text := []Modality{ModalityText}
+	video := []Modality{ModalityVideo}
+	include := []ListModelsParamsInclude{ListModelsParamsIncludeModalities}
+
+	tests := []struct {
+		name   string
+		params ListModelsParams
+		query  string
+	}{
+		{name: "empty", params: ListModelsParams{}, query: ""},
+		{name: "transcribe", params: ListModelsParams{InputModalities: &audio, OutputModalities: &text}, query: "input_modalities=audio&output_modalities=text"},
+		{name: "local transcribe with include", params: ListModelsParams{Provider: &local, Include: &include, InputModalities: &audio, OutputModalities: &text}, query: "include=modalities&input_modalities=audio&output_modalities=text&provider=local"},
+		{name: "multiple input modalities", params: ListModelsParams{InputModalities: &audioImage, OutputModalities: &video}, query: "input_modalities=audio%2Cimage&output_modalities=video"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, tt.query, r.URL.RawQuery)
+				w.Header().Set("Content-Type", "application/json")
+				err := json.NewEncoder(w).Encode(ListModelsResponse{Object: "list", Data: []Model{}})
+				assert.NoError(t, err)
+			}))
+			defer server.Close()
+
+			client := NewClient(&ClientOptions{BaseURL: server.URL + "/v1"})
+			_, err := client.ListModelsWithParams(context.Background(), tt.params)
+			assert.NoError(t, err)
+		})
+	}
+}
+
 func TestListProviderModels_APIError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)

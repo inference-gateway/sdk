@@ -32,6 +32,7 @@ type Client interface {
 	WithMiddlewareOptions(options *MiddlewareOptions) Client
 	ListModels(ctx context.Context, include ...ListModelsParamsInclude) (*ListModelsResponse, error)
 	ListProviderModels(ctx context.Context, provider Provider, include ...ListModelsParamsInclude) (*ListModelsResponse, error)
+	ListModelsWithParams(ctx context.Context, params ListModelsParams) (*ListModelsResponse, error)
 	MCPJSONRPC(ctx context.Context, request MCPJSONRPCRequest) (*MCPJSONRPCResponse, error)
 	GetMCPProtectedResourceMetadata(ctx context.Context) (*OAuthProtectedResourceMetadata, error)
 	GenerateContent(ctx context.Context, provider Provider, model string, messages []Message) (*CreateChatCompletionResponse, error)
@@ -610,24 +611,7 @@ func (c *clientImpl) WithMiddlewareOptions(options *MiddlewareOptions) Client {
 //
 //	models, err := client.ListModels(ctx, sdk.ListModelsParamsIncludeContextWindow)
 func (c *clientImpl) ListModels(ctx context.Context, include ...ListModelsParamsInclude) (*ListModelsResponse, error) {
-	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
-		query := map[string]string{}
-		if include := joinInclude(include); include != "" {
-			query["include"] = include
-		}
-		return c.do(ctx, http.MethodGet, fmt.Sprintf("%s/models", c.baseURL), query, nil, "", false)
-	})
-
-	if err := apiError(resp, err, "models"); err != nil {
-		return &ListModelsResponse{}, err
-	}
-
-	var result ListModelsResponse
-	if err := decode(resp, &result); err != nil {
-		return &ListModelsResponse{}, err
-	}
-
-	return &result, nil
+	return c.ListModelsWithParams(ctx, ListModelsParams{Include: &include})
 }
 
 // ListProviderModels returns all available language models for a specific provider.
@@ -650,11 +634,25 @@ func (c *clientImpl) ListModels(ctx context.Context, include ...ListModelsParams
 //
 //	resp, err := client.ListProviderModels(ctx, sdk.Ollama, sdk.ListModelsParamsIncludeContextWindow)
 func (c *clientImpl) ListProviderModels(ctx context.Context, provider Provider, include ...ListModelsParamsInclude) (*ListModelsResponse, error) {
+	return c.ListModelsWithParams(ctx, ListModelsParams{Provider: &provider, Include: &include})
+}
+
+// ListModelsWithParams lists models matching every set field of params, so a
+// client discovers what the gateway serves instead of probing gated routes.
+//
+// Example - the models that transcribe:
+//
+//	audio, text := []sdk.Modality{sdk.ModalityAudio}, []sdk.Modality{sdk.ModalityText}
+//	resp, err := client.ListModelsWithParams(ctx, sdk.ListModelsParams{InputModalities: &audio, OutputModalities: &text})
+func (c *clientImpl) ListModelsWithParams(ctx context.Context, params ListModelsParams) (*ListModelsResponse, error) {
 	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
-		query := map[string]string{"provider": string(provider)}
-		if include := joinInclude(include); include != "" {
-			query["include"] = include
+		query := map[string]string{}
+		if params.Provider != nil {
+			query["provider"] = string(*params.Provider)
 		}
+		setJoinedQuery(query, "include", params.Include)
+		setJoinedQuery(query, "input_modalities", params.InputModalities)
+		setJoinedQuery(query, "output_modalities", params.OutputModalities)
 		return c.do(ctx, http.MethodGet, fmt.Sprintf("%s/models", c.baseURL), query, nil, "", false)
 	})
 
@@ -1455,13 +1453,16 @@ func boolPtr(b bool) *bool {
 	return &b
 }
 
-// joinInclude renders include values as the comma-separated ?include= query value
-func joinInclude(include []ListModelsParamsInclude) string {
-	parts := make([]string, len(include))
-	for i, inc := range include {
-		parts[i] = string(inc)
+// setJoinedQuery sets key to the comma-separated values, omitting the key when there are none
+func setJoinedQuery[T ~string](query map[string]string, key string, values *[]T) {
+	if values == nil || len(*values) == 0 {
+		return
 	}
-	return strings.Join(parts, ",")
+	parts := make([]string, len(*values))
+	for i, v := range *values {
+		parts[i] = string(v)
+	}
+	query[key] = strings.Join(parts, ",")
 }
 
 // HealthCheck performs a health check request to verify API availability.
