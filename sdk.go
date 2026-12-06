@@ -810,13 +810,8 @@ func (c *clientImpl) GenerateContent(ctx context.Context, provider Provider, mod
 		request = options
 	}
 
-	queryParams := make(map[string]string)
-	if provider != "" {
-		queryParams["provider"] = string(provider)
-	}
-
 	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
-		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/chat/completions", c.baseURL), queryParams, request, "", false)
+		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/chat/completions", c.baseURL), providerQuery(provider), request, "", false)
 	})
 
 	return jsonResult[CreateChatCompletionResponse](resp, err, "chat completion")
@@ -902,13 +897,8 @@ func (c *clientImpl) GenerateContentStream(ctx context.Context, provider Provide
 		request = options
 	}
 
-	queryParams := make(map[string]string)
-	if provider != "" {
-		queryParams["provider"] = string(provider)
-	}
-
 	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
-		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/chat/completions", c.baseURL), queryParams, request, "", true)
+		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/chat/completions", c.baseURL), providerQuery(provider), request, "", true)
 	})
 	if err != nil {
 		close(eventChan)
@@ -1018,13 +1008,8 @@ func readSSEStream(ctx context.Context, rawBody io.ReadCloser, eventChan chan SS
 func (c *clientImpl) CreateMessage(ctx context.Context, provider Provider, request CreateMessagesRequest) (*MessagesResponse, error) {
 	request.Stream = new(false)
 
-	queryParams := make(map[string]string)
-	if provider != "" {
-		queryParams["provider"] = string(provider)
-	}
-
 	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
-		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/messages", c.baseURL), queryParams, request, "", false)
+		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/messages", c.baseURL), providerQuery(provider), request, "", false)
 	})
 
 	if err != nil {
@@ -1051,13 +1036,8 @@ func (c *clientImpl) CreateMessageStream(ctx context.Context, provider Provider,
 
 	request.Stream = new(true)
 
-	queryParams := make(map[string]string)
-	if provider != "" {
-		queryParams["provider"] = string(provider)
-	}
-
 	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
-		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/messages", c.baseURL), queryParams, request, "", true)
+		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/messages", c.baseURL), providerQuery(provider), request, "", true)
 	})
 	if err != nil {
 		close(eventChan)
@@ -1096,13 +1076,8 @@ func (c *clientImpl) CreateMessageStream(ctx context.Context, provider Provider,
 //		Prompt: "A cute cat",
 //	})
 func (c *clientImpl) CreateImage(ctx context.Context, provider Provider, request CreateImageRequest) (*ImagesResponse, error) {
-	queryParams := make(map[string]string)
-	if provider != "" {
-		queryParams["provider"] = string(provider)
-	}
-
 	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
-		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/images/generations", c.baseURL), queryParams, request, "", false)
+		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/images/generations", c.baseURL), providerQuery(provider), request, "", false)
 	})
 
 	return imagesResult(resp, err)
@@ -1112,13 +1087,8 @@ func (c *clientImpl) CreateImage(ctx context.Context, provider Provider, request
 // OpenAI Decisions API relay (`/decisions`). Not every provider implements
 // it; unsupported providers return a 400 error.
 func (c *clientImpl) CreateDecision(ctx context.Context, provider Provider, request CreateDecisionRequest) (*Decision, error) {
-	queryParams := make(map[string]string)
-	if provider != "" {
-		queryParams["provider"] = string(provider)
-	}
-
 	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
-		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/decisions", c.baseURL), queryParams, request, "", false)
+		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/decisions", c.baseURL), providerQuery(provider), request, "", false)
 	})
 
 	return jsonResult[Decision](resp, err, "decision")
