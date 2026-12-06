@@ -794,30 +794,8 @@ func (c *clientImpl) GetMCPProtectedResourceMetadata(ctx context.Context) (*OAut
 //	text, _ := response.Choices[0].Message.Content.AsMessageContent0()
 //	fmt.Printf("Generated content: %s\n", text)
 func (c *clientImpl) GenerateContent(ctx context.Context, provider Provider, model string, messages []Message) (*CreateChatCompletionResponse, error) {
-	request := CreateChatCompletionRequest{
-		Model:    model,
-		Messages: messages,
-		Tools:    c.tools,
-		Stream:   boolPtr(false),
-	}
-
-	if c.options != nil {
-		options := *c.options
-
-		if options.Model == "" {
-			options.Model = request.Model
-		}
-		if len(options.Messages) == 0 {
-			options.Messages = request.Messages
-		}
-		if options.Tools == nil && c.tools != nil {
-			options.Tools = c.tools
-		}
-
-		options.Stream = boolPtr(false)
-
-		request = options
-	}
+	request := c.chatCompletionRequest(model, messages)
+	request.Stream = boolPtr(false)
 
 	queryParams := make(map[string]string)
 	if provider != "" {
@@ -884,32 +862,8 @@ func (c *clientImpl) GenerateContent(ctx context.Context, provider Provider, mod
 //		}
 //	}
 func (c *clientImpl) GenerateContentStream(ctx context.Context, provider Provider, model string, messages []Message) (<-chan SSEvent, error) {
-	eventChan := make(chan SSEvent, 100)
-
-	request := CreateChatCompletionRequest{
-		Model:    model,
-		Messages: messages,
-		Stream:   boolPtr(true),
-		Tools:    c.tools,
-	}
-
-	if c.options != nil {
-		options := *c.options
-
-		if options.Model == "" {
-			options.Model = request.Model
-		}
-		if len(options.Messages) == 0 {
-			options.Messages = request.Messages
-		}
-		if options.Tools == nil && c.tools != nil {
-			options.Tools = c.tools
-		}
-
-		options.Stream = boolPtr(true)
-
-		request = options
-	}
+	request := c.chatCompletionRequest(model, messages)
+	request.Stream = boolPtr(true)
 
 	queryParams := make(map[string]string)
 	if provider != "" {
@@ -919,6 +873,39 @@ func (c *clientImpl) GenerateContentStream(ctx context.Context, provider Provide
 	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
 		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/chat/completions", c.baseURL), queryParams, request, "", true)
 	})
+
+	return startSSEStream(ctx, resp, err, func(statusCode int, body []byte) error {
+		return statusError("stream", statusCode, body)
+	})
+}
+
+// chatCompletionRequest builds a chat request from model, messages and the client tools.
+// When WithOptions was used, those options win and only empty Model, Messages and Tools
+// are backfilled. Callers set Stream themselves.
+func (c *clientImpl) chatCompletionRequest(model string, messages []Message) CreateChatCompletionRequest {
+	if c.options == nil {
+		return CreateChatCompletionRequest{Model: model, Messages: messages, Tools: c.tools}
+	}
+
+	request := *c.options
+	if request.Model == "" {
+		request.Model = model
+	}
+	if len(request.Messages) == 0 {
+		request.Messages = messages
+	}
+	if request.Tools == nil {
+		request.Tools = c.tools
+	}
+	return request
+}
+
+// startSSEStream turns a streaming response into an event channel read by a goroutine.
+// On every error path it returns an already closed channel, so callers ranging over it exit.
+// apiErr builds the error for a non-2xx response from its status code and body.
+func startSSEStream(ctx context.Context, resp *response, err error, apiErr func(statusCode int, body []byte) error) (<-chan SSEvent, error) {
+	eventChan := make(chan SSEvent, 100)
+
 	if err != nil {
 		close(eventChan)
 		return eventChan, err
@@ -927,10 +914,13 @@ func (c *clientImpl) GenerateContentStream(ctx context.Context, provider Provide
 	if resp.IsError() {
 		close(eventChan)
 
-		body, _ := io.ReadAll(resp.RawBody())
+		body, readErr := io.ReadAll(resp.RawBody())
 		closeRawBody(resp)
 
-		return eventChan, statusError("stream", resp.StatusCode(), body)
+		if readErr != nil {
+			return eventChan, errors.Join(apiErr(resp.StatusCode(), body), fmt.Errorf("failed to read error response body: %w", readErr))
+		}
+		return eventChan, apiErr(resp.StatusCode(), body)
 	}
 
 	rawBody := resp.RawBody()
@@ -1056,8 +1046,6 @@ func (c *clientImpl) CreateMessage(ctx context.Context, provider Provider, reque
 // API in streaming mode. Each ContentDelta event's Data is a JSON-serialized
 // MessagesStreamEvent; the channel closes when the stream ends.
 func (c *clientImpl) CreateMessageStream(ctx context.Context, provider Provider, request CreateMessagesRequest) (<-chan SSEvent, error) {
-	eventChan := make(chan SSEvent, 100)
-
 	request.Stream = boolPtr(true)
 
 	queryParams := make(map[string]string)
@@ -1068,28 +1056,8 @@ func (c *clientImpl) CreateMessageStream(ctx context.Context, provider Provider,
 	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
 		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/messages", c.baseURL), queryParams, request, "", true)
 	})
-	if err != nil {
-		close(eventChan)
-		return eventChan, err
-	}
 
-	if resp.IsError() {
-		close(eventChan)
-
-		body, _ := io.ReadAll(resp.RawBody())
-		closeRawBody(resp)
-		return eventChan, messagesAPIError(resp.StatusCode(), body)
-	}
-
-	rawBody := resp.RawBody()
-	if rawBody == nil {
-		close(eventChan)
-		return eventChan, fmt.Errorf("empty response body")
-	}
-
-	go readSSEStream(ctx, rawBody, eventChan)
-
-	return eventChan, nil
+	return startSSEStream(ctx, resp, err, messagesAPIError)
 }
 
 // CreateImage generates an image using the OpenAI-compatible Images API.
