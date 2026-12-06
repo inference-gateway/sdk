@@ -9,11 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"mime/multipart"
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -161,12 +163,7 @@ func isRetryableError(err error) bool {
 // isRetryableStatusCode determines if an HTTP status code should trigger a retry
 func isRetryableStatusCode(statusCode int, config *RetryConfig) bool {
 	if len(config.RetryableStatusCodes) > 0 {
-		for _, code := range config.RetryableStatusCodes {
-			if statusCode == code {
-				return true
-			}
-		}
-		return false
+		return slices.Contains(config.RetryableStatusCodes, statusCode)
 	}
 
 	switch statusCode {
@@ -189,11 +186,10 @@ func calculateBackoff(attempt int, config *RetryConfig) time.Duration {
 		return 0
 	}
 
-	backoff := float64(config.InitialBackoffSec) * math.Pow(float64(config.BackoffMultiplier), float64(attempt-1))
-
-	if backoff > float64(config.MaxBackoffSec) {
-		backoff = float64(config.MaxBackoffSec)
-	}
+	backoff := min(
+		float64(config.InitialBackoffSec)*math.Pow(float64(config.BackoffMultiplier), float64(attempt-1)),
+		float64(config.MaxBackoffSec),
+	)
 
 	return time.Duration(backoff) * time.Second
 }
@@ -700,9 +696,7 @@ func (c *clientImpl) MCPJSONRPC(ctx context.Context, request MCPJSONRPCRequest) 
 
 	params := map[string]any{}
 	if request.Params != nil {
-		for key, value := range *request.Params {
-			params[key] = value
-		}
+		maps.Copy(params, *request.Params)
 	}
 	if _, ok := params["_meta"]; !ok {
 		params["_meta"] = map[string]any{
@@ -798,7 +792,7 @@ func (c *clientImpl) GenerateContent(ctx context.Context, provider Provider, mod
 		Model:    model,
 		Messages: messages,
 		Tools:    c.tools,
-		Stream:   boolPtr(false),
+		Stream:   new(false),
 	}
 
 	if c.options != nil {
@@ -814,7 +808,7 @@ func (c *clientImpl) GenerateContent(ctx context.Context, provider Provider, mod
 			options.Tools = c.tools
 		}
 
-		options.Stream = boolPtr(false)
+		options.Stream = new(false)
 
 		request = options
 	}
@@ -889,7 +883,7 @@ func (c *clientImpl) GenerateContentStream(ctx context.Context, provider Provide
 	request := CreateChatCompletionRequest{
 		Model:    model,
 		Messages: messages,
-		Stream:   boolPtr(true),
+		Stream:   new(true),
 		Tools:    c.tools,
 	}
 
@@ -906,7 +900,7 @@ func (c *clientImpl) GenerateContentStream(ctx context.Context, provider Provide
 			options.Tools = c.tools
 		}
 
-		options.Stream = boolPtr(true)
+		options.Stream = new(true)
 
 		request = options
 	}
@@ -1025,7 +1019,7 @@ func readSSEStream(ctx context.Context, rawBody io.ReadCloser, eventChan chan SS
 //		Messages:  []sdk.MessagesMessage{{Role: sdk.MessagesMessageRoleUser, Content: content}},
 //	})
 func (c *clientImpl) CreateMessage(ctx context.Context, provider Provider, request CreateMessagesRequest) (*MessagesResponse, error) {
-	request.Stream = boolPtr(false)
+	request.Stream = new(false)
 
 	queryParams := make(map[string]string)
 	if provider != "" {
@@ -1058,7 +1052,7 @@ func (c *clientImpl) CreateMessage(ctx context.Context, provider Provider, reque
 func (c *clientImpl) CreateMessageStream(ctx context.Context, provider Provider, request CreateMessagesRequest) (<-chan SSEvent, error) {
 	eventChan := make(chan SSEvent, 100)
 
-	request.Stream = boolPtr(true)
+	request.Stream = new(true)
 
 	queryParams := make(map[string]string)
 	if provider != "" {
@@ -1447,10 +1441,6 @@ func closeRawBody(resp *response) {
 	if body := resp.RawBody(); body != nil {
 		_ = body.Close()
 	}
-}
-
-func boolPtr(b bool) *bool {
-	return &b
 }
 
 // setJoinedQuery sets key to the comma-separated values, omitting the key when there are none
