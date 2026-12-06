@@ -210,7 +210,6 @@ type clientImpl struct {
 	baseURL     string       // Base URL of the Inference Gateway API
 	http        *http.Client // HTTP client for making requests
 	headers     http.Header  // Headers sent with every request
-	token       string       // Authentication token
 	tools       *[]ChatCompletionTool
 	options     *CreateChatCompletionRequest // Custom request options
 	retryConfig *RetryConfig                 // Retry configuration
@@ -253,7 +252,6 @@ func NewClient(options *ClientOptions) Client {
 		baseURL:     options.BaseURL,
 		http:        client,
 		headers:     headers,
-		token:       options.APIKey,
 		tools:       options.Tools,
 		options:     nil,
 		retryConfig: retryConfig,
@@ -445,7 +443,6 @@ func (c *clientImpl) executeWithRetry(ctx context.Context, request func() (*resp
 //	client = client.WithAuthToken("your-auth-token")
 //	resp, err := client.ListModels(ctx)
 func (c *clientImpl) WithAuthToken(token string) Client {
-	c.token = token
 	c.headers.Set("Authorization", "Bearer "+token)
 	return c
 }
@@ -1431,9 +1428,9 @@ func messagesAPIError(statusCode int, body []byte) error {
 	return rawBodyError("messages", statusCode, body)
 }
 
-// closeRawBody closes an unparsed (SetDoNotParseResponse) response body so the
-// connection isn't leaked on error/retry paths. Safe on parsed responses,
-// whose body has already been closed.
+// closeRawBody closes the still-open streaming body (response.raw) so the
+// connection isn't leaked on error/retry paths. It is a no-op for buffered
+// responses, whose raw body is nil.
 func closeRawBody(resp *response) {
 	if resp == nil {
 		return
