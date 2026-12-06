@@ -1134,21 +1134,21 @@ func (c *clientImpl) CreateImageEdit(ctx context.Context, provider Provider, req
 		files["mask"] = []openapi_types.File{*request.Mask}
 	}
 
-	fields := map[string]string{"prompt": request.Prompt}
+	fields := url.Values{"prompt": {request.Prompt}}
 	if request.Model != nil {
-		fields["model"] = *request.Model
+		fields.Set("model", *request.Model)
 	}
 	if request.N != nil {
-		fields["n"] = strconv.Itoa(*request.N)
+		fields.Set("n", strconv.Itoa(*request.N))
 	}
 	if request.Quality != nil {
-		fields["quality"] = string(*request.Quality)
+		fields.Set("quality", string(*request.Quality))
 	}
 	if request.ResponseFormat != nil {
-		fields["response_format"] = string(*request.ResponseFormat)
+		fields.Set("response_format", string(*request.ResponseFormat))
 	}
 	if request.Size != nil {
-		fields["size"] = string(*request.Size)
+		fields.Set("size", string(*request.Size))
 	}
 
 	return imagesResult(c.postMultipart(ctx, provider, "/images/edits", fields, files))
@@ -1163,15 +1163,13 @@ func providerQuery(provider Provider) map[string]string {
 }
 
 // postMultipart posts a multipart/form-data request to the given path. Each
-// file under a field becomes its own part, so array fields repeat the name.
-func (c *clientImpl) postMultipart(ctx context.Context, provider Provider, path string, fields map[string]string, files map[string][]openapi_types.File) (*response, error) {
+// field value and each file becomes its own part, so array fields repeat the name.
+func (c *clientImpl) postMultipart(ctx context.Context, provider Provider, path string, fields url.Values, files map[string][]openapi_types.File) (*response, error) {
 	return c.executeWithRetry(ctx, func() (*response, error) {
 		var buf bytes.Buffer
 		mw := multipart.NewWriter(&buf)
-		for name, value := range fields {
-			if err := mw.WriteField(name, value); err != nil {
-				return nil, err
-			}
+		if err := writeFormFields(mw, fields); err != nil {
+			return nil, err
 		}
 		if err := writeFormFiles(mw, files); err != nil {
 			return nil, err
@@ -1181,6 +1179,19 @@ func (c *clientImpl) postMultipart(ctx context.Context, provider Provider, path 
 		}
 		return c.do(ctx, http.MethodPost, c.baseURL+path, providerQuery(provider), &buf, mw.FormDataContentType(), false)
 	})
+}
+
+// writeFormFields adds one multipart part per value, repeating the field name
+// for multi-valued fields.
+func writeFormFields(mw *multipart.Writer, fields url.Values) error {
+	for name, values := range fields {
+		for _, value := range values {
+			if err := mw.WriteField(name, value); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // writeFormFiles adds one multipart part per file, repeating the field name
@@ -1284,43 +1295,26 @@ func (c *clientImpl) CreateSpeech(ctx context.Context, provider Provider, reques
 func (c *clientImpl) CreateTranscription(ctx context.Context, provider Provider, request CreateTranscriptionRequest) (*CreateTranscriptionResponseVerboseJSON, error) {
 	files := map[string][]openapi_types.File{"file": {request.File}}
 
-	fields := map[string]string{"model": request.Model}
+	fields := url.Values{"model": {request.Model}}
 	if request.Language != nil {
-		fields["language"] = *request.Language
+		fields.Set("language", *request.Language)
 	}
 	if request.Prompt != nil {
-		fields["prompt"] = *request.Prompt
+		fields.Set("prompt", *request.Prompt)
 	}
 	if request.ResponseFormat != nil {
-		fields["response_format"] = string(*request.ResponseFormat)
+		fields.Set("response_format", string(*request.ResponseFormat))
 	}
 	if request.Temperature != nil {
-		fields["temperature"] = strconv.FormatFloat(float64(*request.Temperature), 'f', -1, 32)
+		fields.Set("temperature", strconv.FormatFloat(float64(*request.Temperature), 'f', -1, 32))
+	}
+	if request.TimestampGranularities != nil {
+		for _, granularity := range *request.TimestampGranularities {
+			fields.Add("timestamp_granularities", string(granularity))
+		}
 	}
 
-	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
-		var buf bytes.Buffer
-		mw := multipart.NewWriter(&buf)
-		for name, value := range fields {
-			if err := mw.WriteField(name, value); err != nil {
-				return nil, err
-			}
-		}
-		if request.TimestampGranularities != nil {
-			for _, granularity := range *request.TimestampGranularities {
-				if err := mw.WriteField("timestamp_granularities", string(granularity)); err != nil {
-					return nil, err
-				}
-			}
-		}
-		if err := writeFormFiles(mw, files); err != nil {
-			return nil, err
-		}
-		if err := mw.Close(); err != nil {
-			return nil, err
-		}
-		return c.do(ctx, http.MethodPost, c.baseURL+"/audio/transcriptions", providerQuery(provider), &buf, mw.FormDataContentType(), false)
-	})
+	resp, err := c.postMultipart(ctx, provider, "/audio/transcriptions", fields, files)
 	if err := apiError(resp, err, "transcription"); err != nil {
 		return nil, err
 	}
@@ -1379,21 +1373,21 @@ func (c *clientImpl) CreateVideo(ctx context.Context, provider Provider, request
 		files["video"] = []openapi_types.File{*request.Video}
 	}
 
-	fields := map[string]string{"model": request.Model}
+	fields := url.Values{"model": {request.Model}}
 	if request.Prompt != nil {
-		fields["prompt"] = *request.Prompt
+		fields.Set("prompt", *request.Prompt)
 	}
 	if request.Seconds != nil {
-		fields["seconds"] = *request.Seconds
+		fields.Set("seconds", *request.Seconds)
 	}
 	if request.Size != nil {
-		fields["size"] = *request.Size
+		fields.Set("size", *request.Size)
 	}
 	if request.PreserveSpeech != nil {
-		fields["preserve_speech"] = strconv.FormatBool(*request.PreserveSpeech)
+		fields.Set("preserve_speech", strconv.FormatBool(*request.PreserveSpeech))
 	}
 	if request.StartOffsetSeconds != nil {
-		fields["start_offset_seconds"] = strconv.FormatFloat(float64(*request.StartOffsetSeconds), 'f', -1, 32)
+		fields.Set("start_offset_seconds", strconv.FormatFloat(float64(*request.StartOffsetSeconds), 'f', -1, 32))
 	}
 
 	resp, err := c.postMultipart(ctx, provider, "/videos", fields, files)
