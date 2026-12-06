@@ -911,7 +911,7 @@ func TestWithOptions(t *testing.T) {
 				{Role: User, Content: NewMessageContent("Tell me about streaming")},
 			},
 			options: &CreateChatCompletionRequest{
-				Stream: boolPtr(false),
+				Stream: new(false),
 			},
 			isStreaming: true,
 			expectedOptions: func(t *testing.T, req CreateChatCompletionRequest) {
