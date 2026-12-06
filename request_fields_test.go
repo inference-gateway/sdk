@@ -8,9 +8,6 @@ import (
 	require "github.com/stretchr/testify/require"
 )
 
-// ptr is a small generic helper for building pointers to literals in tests.
-func ptr[T any](v T) *T { return &v }
-
 // TestStopUnion_RoundTrip verifies the `stop` oneOf union (string | []string)
 // marshals and unmarshals without dropping or flattening either variant.
 func TestStopUnion_RoundTrip(t *testing.T) {
@@ -121,7 +118,7 @@ func TestResponseFormatUnion_RoundTrip(t *testing.T) {
 		var schema ResponseFormatJSONSchema
 		schema.Type = JSONSchema
 		schema.JSONSchema.Name = "weather"
-		schema.JSONSchema.Strict = ptr(true)
+		schema.JSONSchema.Strict = new(true)
 		schema.JSONSchema.Schema = &ResponseFormatJSONSchemaSchema{"type": "object"}
 
 		var rf CreateChatCompletionRequest_ResponseFormat
@@ -148,18 +145,18 @@ func TestCreateChatCompletionRequest_NewFields(t *testing.T) {
 	req := CreateChatCompletionRequest{
 		Model:               "openai/gpt-4o",
 		Messages:            []Message{{Role: User}},
-		Temperature:         ptr(float32(0.7)),
-		TopP:                ptr(float32(0.9)),
-		N:                   ptr(2),
-		FrequencyPenalty:    ptr(float32(0.5)),
-		PresencePenalty:     ptr(float32(-0.5)),
-		Seed:                ptr(42),
-		Logprobs:            ptr(true),
-		TopLogprobs:         ptr(5),
+		Temperature:         new(float32(0.7)),
+		TopP:                new(float32(0.9)),
+		N:                   new(2),
+		FrequencyPenalty:    new(float32(0.5)),
+		PresencePenalty:     new(float32(-0.5)),
+		Seed:                new(42),
+		Logprobs:            new(true),
+		TopLogprobs:         new(5),
 		LogitBias:           &map[string]int{"1234": 10},
-		User:                ptr("end-user-1"),
-		MaxCompletionTokens: ptr(256),
-		ReasoningEffort:     ptr(CreateChatCompletionRequestReasoningEffortHigh),
+		User:                new("end-user-1"),
+		MaxCompletionTokens: new(256),
+		ReasoningEffort:     new(CreateChatCompletionRequestReasoningEffortHigh),
 	}
 
 	data, err := json.Marshal(req)

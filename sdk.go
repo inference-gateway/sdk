@@ -9,11 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"mime/multipart"
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -161,12 +163,7 @@ func isRetryableError(err error) bool {
 // isRetryableStatusCode determines if an HTTP status code should trigger a retry
 func isRetryableStatusCode(statusCode int, config *RetryConfig) bool {
 	if len(config.RetryableStatusCodes) > 0 {
-		for _, code := range config.RetryableStatusCodes {
-			if statusCode == code {
-				return true
-			}
-		}
-		return false
+		return slices.Contains(config.RetryableStatusCodes, statusCode)
 	}
 
 	switch statusCode {
@@ -189,11 +186,10 @@ func calculateBackoff(attempt int, config *RetryConfig) time.Duration {
 		return 0
 	}
 
-	backoff := float64(config.InitialBackoffSec) * math.Pow(float64(config.BackoffMultiplier), float64(attempt-1))
-
-	if backoff > float64(config.MaxBackoffSec) {
-		backoff = float64(config.MaxBackoffSec)
-	}
+	backoff := min(
+		float64(config.InitialBackoffSec)*math.Pow(float64(config.BackoffMultiplier), float64(attempt-1)),
+		float64(config.MaxBackoffSec),
+	)
 
 	return time.Duration(backoff) * time.Second
 }
@@ -214,7 +210,6 @@ type clientImpl struct {
 	baseURL     string       // Base URL of the Inference Gateway API
 	http        *http.Client // HTTP client for making requests
 	headers     http.Header  // Headers sent with every request
-	token       string       // Authentication token
 	tools       *[]ChatCompletionTool
 	options     *CreateChatCompletionRequest // Custom request options
 	retryConfig *RetryConfig                 // Retry configuration
@@ -257,7 +252,6 @@ func NewClient(options *ClientOptions) Client {
 		baseURL:     options.BaseURL,
 		http:        client,
 		headers:     headers,
-		token:       options.APIKey,
 		tools:       options.Tools,
 		options:     nil,
 		retryConfig: retryConfig,
@@ -449,7 +443,6 @@ func (c *clientImpl) executeWithRetry(ctx context.Context, request func() (*resp
 //	client = client.WithAuthToken("your-auth-token")
 //	resp, err := client.ListModels(ctx)
 func (c *clientImpl) WithAuthToken(token string) Client {
-	c.token = token
 	c.headers.Set("Authorization", "Bearer "+token)
 	return c
 }
@@ -700,9 +693,7 @@ func (c *clientImpl) MCPJSONRPC(ctx context.Context, request MCPJSONRPCRequest) 
 
 	params := map[string]any{}
 	if request.Params != nil {
-		for key, value := range *request.Params {
-			params[key] = value
-		}
+		maps.Copy(params, *request.Params)
 	}
 	if _, ok := params["_meta"]; !ok {
 		params["_meta"] = map[string]any{
@@ -795,15 +786,10 @@ func (c *clientImpl) GetMCPProtectedResourceMetadata(ctx context.Context) (*OAut
 //	fmt.Printf("Generated content: %s\n", text)
 func (c *clientImpl) GenerateContent(ctx context.Context, provider Provider, model string, messages []Message) (*CreateChatCompletionResponse, error) {
 	request := c.chatCompletionRequest(model, messages)
-	request.Stream = boolPtr(false)
-
-	queryParams := make(map[string]string)
-	if provider != "" {
-		queryParams["provider"] = string(provider)
-	}
+	request.Stream = new(false)
 
 	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
-		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/chat/completions", c.baseURL), queryParams, request, "", false)
+		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/chat/completions", c.baseURL), providerQuery(provider), request, "", false)
 	})
 
 	return jsonResult[CreateChatCompletionResponse](resp, err, "chat completion")
@@ -863,15 +849,10 @@ func (c *clientImpl) GenerateContent(ctx context.Context, provider Provider, mod
 //	}
 func (c *clientImpl) GenerateContentStream(ctx context.Context, provider Provider, model string, messages []Message) (<-chan SSEvent, error) {
 	request := c.chatCompletionRequest(model, messages)
-	request.Stream = boolPtr(true)
-
-	queryParams := make(map[string]string)
-	if provider != "" {
-		queryParams["provider"] = string(provider)
-	}
+	request.Stream = new(true)
 
 	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
-		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/chat/completions", c.baseURL), queryParams, request, "", true)
+		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/chat/completions", c.baseURL), providerQuery(provider), request, "", true)
 	})
 
 	return startSSEStream(ctx, resp, err, func(statusCode int, body []byte) error {
@@ -1015,15 +996,10 @@ func readSSEStream(ctx context.Context, rawBody io.ReadCloser, eventChan chan SS
 //		Messages:  []sdk.MessagesMessage{{Role: sdk.MessagesMessageRoleUser, Content: content}},
 //	})
 func (c *clientImpl) CreateMessage(ctx context.Context, provider Provider, request CreateMessagesRequest) (*MessagesResponse, error) {
-	request.Stream = boolPtr(false)
-
-	queryParams := make(map[string]string)
-	if provider != "" {
-		queryParams["provider"] = string(provider)
-	}
+	request.Stream = new(false)
 
 	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
-		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/messages", c.baseURL), queryParams, request, "", false)
+		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/messages", c.baseURL), providerQuery(provider), request, "", false)
 	})
 
 	if err != nil {
@@ -1046,15 +1022,10 @@ func (c *clientImpl) CreateMessage(ctx context.Context, provider Provider, reque
 // API in streaming mode. Each ContentDelta event's Data is a JSON-serialized
 // MessagesStreamEvent; the channel closes when the stream ends.
 func (c *clientImpl) CreateMessageStream(ctx context.Context, provider Provider, request CreateMessagesRequest) (<-chan SSEvent, error) {
-	request.Stream = boolPtr(true)
-
-	queryParams := make(map[string]string)
-	if provider != "" {
-		queryParams["provider"] = string(provider)
-	}
+	request.Stream = new(true)
 
 	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
-		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/messages", c.baseURL), queryParams, request, "", true)
+		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/messages", c.baseURL), providerQuery(provider), request, "", true)
 	})
 
 	return startSSEStream(ctx, resp, err, messagesAPIError)
@@ -1073,13 +1044,8 @@ func (c *clientImpl) CreateMessageStream(ctx context.Context, provider Provider,
 //		Prompt: "A cute cat",
 //	})
 func (c *clientImpl) CreateImage(ctx context.Context, provider Provider, request CreateImageRequest) (*ImagesResponse, error) {
-	queryParams := make(map[string]string)
-	if provider != "" {
-		queryParams["provider"] = string(provider)
-	}
-
 	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
-		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/images/generations", c.baseURL), queryParams, request, "", false)
+		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/images/generations", c.baseURL), providerQuery(provider), request, "", false)
 	})
 
 	return imagesResult(resp, err)
@@ -1089,13 +1055,8 @@ func (c *clientImpl) CreateImage(ctx context.Context, provider Provider, request
 // OpenAI Decisions API relay (`/decisions`). Not every provider implements
 // it; unsupported providers return a 400 error.
 func (c *clientImpl) CreateDecision(ctx context.Context, provider Provider, request CreateDecisionRequest) (*Decision, error) {
-	queryParams := make(map[string]string)
-	if provider != "" {
-		queryParams["provider"] = string(provider)
-	}
-
 	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
-		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/decisions", c.baseURL), queryParams, request, "", false)
+		return c.do(ctx, http.MethodPost, fmt.Sprintf("%s/decisions", c.baseURL), providerQuery(provider), request, "", false)
 	})
 
 	return jsonResult[Decision](resp, err, "decision")
@@ -1111,21 +1072,21 @@ func (c *clientImpl) CreateImageEdit(ctx context.Context, provider Provider, req
 		files["mask"] = []openapi_types.File{*request.Mask}
 	}
 
-	fields := map[string]string{"prompt": request.Prompt}
+	fields := url.Values{"prompt": {request.Prompt}}
 	if request.Model != nil {
-		fields["model"] = *request.Model
+		fields.Set("model", *request.Model)
 	}
 	if request.N != nil {
-		fields["n"] = strconv.Itoa(*request.N)
+		fields.Set("n", strconv.Itoa(*request.N))
 	}
 	if request.Quality != nil {
-		fields["quality"] = string(*request.Quality)
+		fields.Set("quality", string(*request.Quality))
 	}
 	if request.ResponseFormat != nil {
-		fields["response_format"] = string(*request.ResponseFormat)
+		fields.Set("response_format", string(*request.ResponseFormat))
 	}
 	if request.Size != nil {
-		fields["size"] = string(*request.Size)
+		fields.Set("size", string(*request.Size))
 	}
 
 	return imagesResult(c.postMultipart(ctx, provider, "/images/edits", fields, files))
@@ -1140,15 +1101,13 @@ func providerQuery(provider Provider) map[string]string {
 }
 
 // postMultipart posts a multipart/form-data request to the given path. Each
-// file under a field becomes its own part, so array fields repeat the name.
-func (c *clientImpl) postMultipart(ctx context.Context, provider Provider, path string, fields map[string]string, files map[string][]openapi_types.File) (*response, error) {
+// field value and each file becomes its own part, so array fields repeat the name.
+func (c *clientImpl) postMultipart(ctx context.Context, provider Provider, path string, fields url.Values, files map[string][]openapi_types.File) (*response, error) {
 	return c.executeWithRetry(ctx, func() (*response, error) {
 		var buf bytes.Buffer
 		mw := multipart.NewWriter(&buf)
-		for name, value := range fields {
-			if err := mw.WriteField(name, value); err != nil {
-				return nil, err
-			}
+		if err := writeFormFields(mw, fields); err != nil {
+			return nil, err
 		}
 		if err := writeFormFiles(mw, files); err != nil {
 			return nil, err
@@ -1158,6 +1117,19 @@ func (c *clientImpl) postMultipart(ctx context.Context, provider Provider, path 
 		}
 		return c.do(ctx, http.MethodPost, c.baseURL+path, providerQuery(provider), &buf, mw.FormDataContentType(), false)
 	})
+}
+
+// writeFormFields adds one multipart part per value, repeating the field name
+// for multi-valued fields.
+func writeFormFields(mw *multipart.Writer, fields url.Values) error {
+	for name, values := range fields {
+		for _, value := range values {
+			if err := mw.WriteField(name, value); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // writeFormFiles adds one multipart part per file, repeating the field name
@@ -1261,43 +1233,26 @@ func (c *clientImpl) CreateSpeech(ctx context.Context, provider Provider, reques
 func (c *clientImpl) CreateTranscription(ctx context.Context, provider Provider, request CreateTranscriptionRequest) (*CreateTranscriptionResponseVerboseJSON, error) {
 	files := map[string][]openapi_types.File{"file": {request.File}}
 
-	fields := map[string]string{"model": request.Model}
+	fields := url.Values{"model": {request.Model}}
 	if request.Language != nil {
-		fields["language"] = *request.Language
+		fields.Set("language", *request.Language)
 	}
 	if request.Prompt != nil {
-		fields["prompt"] = *request.Prompt
+		fields.Set("prompt", *request.Prompt)
 	}
 	if request.ResponseFormat != nil {
-		fields["response_format"] = string(*request.ResponseFormat)
+		fields.Set("response_format", string(*request.ResponseFormat))
 	}
 	if request.Temperature != nil {
-		fields["temperature"] = strconv.FormatFloat(float64(*request.Temperature), 'f', -1, 32)
+		fields.Set("temperature", strconv.FormatFloat(float64(*request.Temperature), 'f', -1, 32))
+	}
+	if request.TimestampGranularities != nil {
+		for _, granularity := range *request.TimestampGranularities {
+			fields.Add("timestamp_granularities", string(granularity))
+		}
 	}
 
-	resp, err := c.executeWithRetry(ctx, func() (*response, error) {
-		var buf bytes.Buffer
-		mw := multipart.NewWriter(&buf)
-		for name, value := range fields {
-			if err := mw.WriteField(name, value); err != nil {
-				return nil, err
-			}
-		}
-		if request.TimestampGranularities != nil {
-			for _, granularity := range *request.TimestampGranularities {
-				if err := mw.WriteField("timestamp_granularities", string(granularity)); err != nil {
-					return nil, err
-				}
-			}
-		}
-		if err := writeFormFiles(mw, files); err != nil {
-			return nil, err
-		}
-		if err := mw.Close(); err != nil {
-			return nil, err
-		}
-		return c.do(ctx, http.MethodPost, c.baseURL+"/audio/transcriptions", providerQuery(provider), &buf, mw.FormDataContentType(), false)
-	})
+	resp, err := c.postMultipart(ctx, provider, "/audio/transcriptions", fields, files)
 	if err := apiError(resp, err, "transcription"); err != nil {
 		return nil, err
 	}
@@ -1356,21 +1311,21 @@ func (c *clientImpl) CreateVideo(ctx context.Context, provider Provider, request
 		files["video"] = []openapi_types.File{*request.Video}
 	}
 
-	fields := map[string]string{"model": request.Model}
+	fields := url.Values{"model": {request.Model}}
 	if request.Prompt != nil {
-		fields["prompt"] = *request.Prompt
+		fields.Set("prompt", *request.Prompt)
 	}
 	if request.Seconds != nil {
-		fields["seconds"] = *request.Seconds
+		fields.Set("seconds", *request.Seconds)
 	}
 	if request.Size != nil {
-		fields["size"] = *request.Size
+		fields.Set("size", *request.Size)
 	}
 	if request.PreserveSpeech != nil {
-		fields["preserve_speech"] = strconv.FormatBool(*request.PreserveSpeech)
+		fields.Set("preserve_speech", strconv.FormatBool(*request.PreserveSpeech))
 	}
 	if request.StartOffsetSeconds != nil {
-		fields["start_offset_seconds"] = strconv.FormatFloat(float64(*request.StartOffsetSeconds), 'f', -1, 32)
+		fields.Set("start_offset_seconds", strconv.FormatFloat(float64(*request.StartOffsetSeconds), 'f', -1, 32))
 	}
 
 	resp, err := c.postMultipart(ctx, provider, "/videos", fields, files)
@@ -1405,9 +1360,9 @@ func messagesAPIError(statusCode int, body []byte) error {
 	return rawBodyError("messages", statusCode, body)
 }
 
-// closeRawBody closes an unparsed (SetDoNotParseResponse) response body so the
-// connection isn't leaked on error/retry paths. Safe on parsed responses,
-// whose body has already been closed.
+// closeRawBody closes the still-open streaming body (response.raw) so the
+// connection isn't leaked on error/retry paths. It is a no-op for buffered
+// responses, whose raw body is nil.
 func closeRawBody(resp *response) {
 	if resp == nil {
 		return
@@ -1415,10 +1370,6 @@ func closeRawBody(resp *response) {
 	if body := resp.RawBody(); body != nil {
 		_ = body.Close()
 	}
-}
-
-func boolPtr(b bool) *bool {
-	return &b
 }
 
 // setJoinedQuery sets key to the comma-separated values, omitting the key when there are none
