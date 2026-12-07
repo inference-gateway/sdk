@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.51.0](https://github.com/inference-gateway/sdk/compare/v1.50.0...v1.51.0) (2026-12-07)
+
+### ✨ Features
+
+* sync generated types with schemas v1.17.1 ([#290](https://github.com/inference-gateway/sdk/issues/290)) ([5ecc3c4](https://github.com/inference-gateway/sdk/commit/5ecc3c4d2da6e98e40440db42dbc1ab9df446079))
+
+### ♻️ Improvements
+
+* dedupe chat request merge and SSE stream startup ([#297](https://github.com/inference-gateway/sdk/issues/297)) ([8aa7746](https://github.com/inference-gateway/sdk/commit/8aa7746ba56f40945da21fd46c612f634b25a6a6))
+* remove unused token field, stale doc and example binary ([#298](https://github.com/inference-gateway/sdk/issues/298)) ([5493b0a](https://github.com/inference-gateway/sdk/commit/5493b0a1f2e268947ebdb9f942784ac3a17fe3d6))
+* replace hand-rolled helpers with Go stdlib idioms ([#296](https://github.com/inference-gateway/sdk/issues/296)) ([3a119a7](https://github.com/inference-gateway/sdk/commit/3a119a761d69a485056eef8c458606c8ab3577af))
+* reuse postMultipart in CreateTranscription via url.Values ([#299](https://github.com/inference-gateway/sdk/issues/299)) ([42ce2db](https://github.com/inference-gateway/sdk/commit/42ce2dbf2b376f1f9d84e0c7f92f4b30061c4f62))
+* reuse providerQuery for the provider query parameter ([#300](https://github.com/inference-gateway/sdk/issues/300)) ([ea5926f](https://github.com/inference-gateway/sdk/commit/ea5926f63098a90a31f8470018141ad00726a320))
+
+### 🔧 Miscellaneous
+
+* **deps:** bump flox dependencies to latest ([#289](https://github.com/inference-gateway/sdk/issues/289)) ([eaa3de1](https://github.com/inference-gateway/sdk/commit/eaa3de15ced57c8b1a1e8831ec30c8ec54951cb6))
+
 ## [1.50.0](https://github.com/inference-gateway/sdk/compare/v1.49.0...v1.50.0) (2026-12-05)
 
 ### ✨ Features
