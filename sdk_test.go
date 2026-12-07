@@ -681,6 +681,26 @@ func TestGenerateContentStream_APIError(t *testing.T) {
 	assert.False(t, open, "Channel should be closed on error")
 }
 
+func TestCreateMessageStream_TruncatedErrorBody(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "100")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte("partial"))
+	}))
+	defer server.Close()
+
+	client := NewClient(&ClientOptions{BaseURL: server.URL + "/v1"})
+
+	eventCh, err := client.CreateMessageStream(context.Background(), Anthropic, CreateMessagesRequest{Model: "claude"})
+
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "status: 400")
+	assert.Contains(t, err.Error(), "failed to read error response body")
+
+	_, open := <-eventCh
+	assert.False(t, open, "Channel should be closed on error")
+}
+
 func TestGenerateContentStream_ContextCancelTerminatesReader(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
