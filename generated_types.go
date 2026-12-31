@@ -906,10 +906,12 @@ const (
 	Groq        Provider = "groq"
 	Llamacpp    Provider = "llamacpp"
 	Local       Provider = "local"
+	Martllm     Provider = "martllm"
 	Minimax     Provider = "minimax"
 	Mirelo      Provider = "mirelo"
 	Mistral     Provider = "mistral"
 	Moonshot    Provider = "moonshot"
+	Nexroute    Provider = "nexroute"
 	Nvidia      Provider = "nvidia"
 	Ollama      Provider = "ollama"
 	OllamaCloud Provider = "ollama_cloud"
@@ -941,6 +943,8 @@ func (e Provider) Valid() bool {
 		return true
 	case Local:
 		return true
+	case Martllm:
+		return true
 	case Minimax:
 		return true
 	case Mirelo:
@@ -948,6 +952,8 @@ func (e Provider) Valid() bool {
 	case Mistral:
 		return true
 	case Moonshot:
+		return true
+	case Nexroute:
 		return true
 	case Nvidia:
 		return true
