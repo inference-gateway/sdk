@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.53.0](https://github.com/inference-gateway/sdk/compare/v1.52.0...v1.53.0) (2027-01-01)
+
+### ✨ Features
+
+* sync generated types with schemas v1.22.0 ([#308](https://github.com/inference-gateway/sdk/issues/308)) ([e8762e7](https://github.com/inference-gateway/sdk/commit/e8762e72e1c04e623306fc202a347fcc41860773))
+
 ## [1.52.0](https://github.com/inference-gateway/sdk/compare/v1.51.0...v1.52.0) (2027-01-01)
 
 ### ✨ Features
