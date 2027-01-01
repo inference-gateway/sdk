@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.52.0](https://github.com/inference-gateway/sdk/compare/v1.51.0...v1.52.0) (2027-01-01)
+
+### ✨ Features
+
+* sync generated types with schemas v1.19.0 ([#305](https://github.com/inference-gateway/sdk/issues/305)) ([0019299](https://github.com/inference-gateway/sdk/commit/001929913d42b99243ec69c05bd23c62778c6278))
+* sync generated types with schemas v1.21.0 ([#307](https://github.com/inference-gateway/sdk/issues/307)) ([717f957](https://github.com/inference-gateway/sdk/commit/717f95737920c456f3651b7ba45feb3f99ee41e3))
+
+### 👷 CI
+
+* **deps:** bump actions/setup-node ([#301](https://github.com/inference-gateway/sdk/issues/301)) ([1681799](https://github.com/inference-gateway/sdk/commit/1681799c4d7462416921fe7ea552f765a7729524))
+* **deps:** bump the github-actions group with 2 updates ([#306](https://github.com/inference-gateway/sdk/issues/306)) ([e920ae2](https://github.com/inference-gateway/sdk/commit/e920ae251447a7b6d31575eecbe8d62186f0f0b5))
+* **deps:** bump the gomod group across 4 directories with 1 update ([#303](https://github.com/inference-gateway/sdk/issues/303)) ([6a86051](https://github.com/inference-gateway/sdk/commit/6a86051826cdf57692765591eeeae25975601fca))
+* **release:** bump semantic-release to 26.0.1 on node 26 ([#302](https://github.com/inference-gateway/sdk/issues/302)) ([c764ca7](https://github.com/inference-gateway/sdk/commit/c764ca7a17b07f20a3694a28d116b6410b0163a2))
+* set up orchestrators from repos.yaml ([#304](https://github.com/inference-gateway/sdk/issues/304)) ([1f0082b](https://github.com/inference-gateway/sdk/commit/1f0082bb29b0dbf9c3916cf8eb7b86ad43daeade))
+
 ## [1.51.0](https://github.com/inference-gateway/sdk/compare/v1.50.0...v1.51.0) (2026-12-07)
 
 ### ✨ Features
