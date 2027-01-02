@@ -905,33 +905,36 @@ func (e PricingSource) Valid() bool {
 
 // Defines values for Provider.
 const (
-	Anthropic   Provider = "anthropic"
-	Cloudflare  Provider = "cloudflare"
-	Cohere      Provider = "cohere"
-	Deepseek    Provider = "deepseek"
-	Elevenlabs  Provider = "elevenlabs"
-	Google      Provider = "google"
-	Greenpt     Provider = "greenpt"
-	Groq        Provider = "groq"
-	Llamacpp    Provider = "llamacpp"
-	Local       Provider = "local"
-	Martllm     Provider = "martllm"
-	Minimax     Provider = "minimax"
-	Mirelo      Provider = "mirelo"
-	Mistral     Provider = "mistral"
-	Moonshot    Provider = "moonshot"
-	Nexroute    Provider = "nexroute"
-	Nvidia      Provider = "nvidia"
-	Ollama      Provider = "ollama"
-	OllamaCloud Provider = "ollama_cloud"
-	Openai      Provider = "openai"
-	Webwright   Provider = "webwright"
-	Zai         Provider = "zai"
+	AiapiNetwork Provider = "aiapi_network"
+	Anthropic    Provider = "anthropic"
+	Cloudflare   Provider = "cloudflare"
+	Cohere       Provider = "cohere"
+	Deepseek     Provider = "deepseek"
+	Elevenlabs   Provider = "elevenlabs"
+	Google       Provider = "google"
+	Greenpt      Provider = "greenpt"
+	Groq         Provider = "groq"
+	Llamacpp     Provider = "llamacpp"
+	Local        Provider = "local"
+	Martllm      Provider = "martllm"
+	Minimax      Provider = "minimax"
+	Mirelo       Provider = "mirelo"
+	Mistral      Provider = "mistral"
+	Moonshot     Provider = "moonshot"
+	Nexroute     Provider = "nexroute"
+	Nvidia       Provider = "nvidia"
+	Ollama       Provider = "ollama"
+	OllamaCloud  Provider = "ollama_cloud"
+	Openai       Provider = "openai"
+	Webwright    Provider = "webwright"
+	Zai          Provider = "zai"
 )
 
 // Valid indicates whether the value is a known member of the Provider enum.
 func (e Provider) Valid() bool {
 	switch e {
+	case AiapiNetwork:
+		return true
 	case Anthropic:
 		return true
 	case Cloudflare:
