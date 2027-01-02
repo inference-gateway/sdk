@@ -1753,6 +1753,7 @@ components:
         - greenpt
         - martllm
         - nexroute
+        - aiapi_network
       x-provider-configs:
         ollama:
           id: 'ollama'
@@ -2108,6 +2109,19 @@ components:
         nexroute:
           id: 'nexroute'
           url: 'https://nexroute.run/v1'
+          auth_type: 'bearer'
+          endpoints:
+            models:
+              name: 'list_models'
+              method: 'GET'
+              endpoint: '/models'
+            chat:
+              name: 'chat_completions'
+              method: 'POST'
+              endpoint: '/chat/completions'
+        aiapi_network:
+          id: 'aiapi_network'
+          url: 'https://api.aiapi.network/v1'
           auth_type: 'bearer'
           endpoints:
             models:
@@ -6028,6 +6042,16 @@ components:
                   env: 'NEXROUTE_API_KEY'
                   type: string
                   description: 'NexRoute API Key'
+                  secret: true
+                - name: aiapi_network_api_url
+                  env: 'AIAPI_NETWORK_API_URL'
+                  type: string
+                  default: 'https://api.aiapi.network/v1'
+                  description: 'AI API API URL'
+                - name: aiapi_network_api_key
+                  env: 'AIAPI_NETWORK_API_KEY'
+                  type: string
+                  description: 'AI API API Key'
                   secret: true
           - routing:
               title: 'Routing'
